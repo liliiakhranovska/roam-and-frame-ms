@@ -6,5 +6,6 @@ INSERT INTO stock_items (sku, quantity) VALUES
                                             ('BAG-001', 9),  ('BAG-002', 60),
                                             ('APP-001', 3),  ('APP-002', 22), ('APP-003', 35),
                                             ('SHO-001', 0),  ('SHO-002', 14), ('SHO-003', 48),
-                                            ('WAT-001', 27), ('WAT-002', 0),  ('WAT-003', 75)
+                                            ('WAT-001', 27), ('WAT-002', 0),  ('WAT-003', 75),
+                                            ('APP-004', 40), ('BAG-003', 16), ('SHO-004', 11)
     ON CONFLICT (sku) DO NOTHING;

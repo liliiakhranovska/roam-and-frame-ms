@@ -51,7 +51,7 @@ final class OrderFilterFactory {
         try {
             sortBy = OrderSort.from(sort);
         } catch (IllegalArgumentException e) {
-            throw bad("sort must be one of: createdAt, total");
+            throw bad("sort must be one of: createdAt, shippedAt, total");
         }
         boolean descending = switch (direction.toLowerCase(Locale.ROOT)) {
             case "asc" -> false;

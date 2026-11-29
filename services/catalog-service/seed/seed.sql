@@ -33,7 +33,10 @@ FROM (VALUES
     ('SHO-003', 'AquaStep Water Shoes', 'Quick-drain shoes for rivers and rocky beaches', 'footwear', 'AquaStep', 59.00::numeric, '{"sizesEu":[37,38,39,40,41,42,43,44],"quickDrain":true,"sole":"rubber"}'),
     ('WAT-001', 'BlueFin Snorkel Set', 'Mask and dry-top snorkel with anti-fog lens', 'water-sports', 'BlueFin', 69.00::numeric, '{"sizes":["S/M","L/XL"],"lens":"tempered glass","dryTop":true}'),
     ('WAT-002', 'BlueFin Travel Fins', 'Short fins that fit in hand luggage', 'water-sports', 'BlueFin', 79.00::numeric, '{"sizes":["S/M","L/XL"],"lengthCm":38,"weight_g":900}'),
-    ('WAT-003', 'SunShield UV Rash Guard', 'Long sleeve UPF 50 swim shirt', 'water-sports', 'SunShield', 45.00::numeric, '{"sizes":["S","M","L","XL"],"upf":50,"gender":"unisex"}')
+    ('WAT-003', 'SunShield UV Rash Guard', 'Long sleeve UPF 50 swim shirt', 'water-sports', 'SunShield', 45.00::numeric, '{"sizes":["S","M","L","XL"],"upf":50,"gender":"unisex"}'),
+    ('APP-004', 'NorthPeak Packable Rain Poncho', 'Light waterproof poncho that folds into its own pocket', 'hiking-apparel', 'NorthPeak', 59.00::numeric, '{"sizes":["one size"],"waterproof":true,"gender":"unisex","weight_g":280}'),
+    ('BAG-003', 'DryLine Waterproof Daypack 22L', 'Roll-top waterproof backpack for wet hikes', 'bags-cases', 'DryLine', 119.00::numeric, '{"capacityL":22,"waterproof":true,"weight_g":720}'),
+    ('SHO-004', 'Ridgeline Waterproof Trail Shoes', 'Low-cut waterproof shoes for muddy trails', 'footwear', 'Ridgeline', 149.00::numeric, '{"sizesEu":[39,40,41,42,43,44,45],"waterproof":true,"cut":"low","weight_g":780}')
 ) AS v (sku, name, description, category_code, brand, price, attributes)
     JOIN categories c ON c.code = v.category_code
 ON CONFLICT (sku) DO NOTHING;

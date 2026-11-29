@@ -66,6 +66,7 @@ Run only the services you need. Do not run this project and the monolith at the 
 | order-service | 8088 | orders |
 | checkout-service | 8089 | checkout |
 | mcp-server | 8090 | none |
+| AI assistant (separate repository) | 8091 | none |
 
 `api-gateway`, `notification-service`, `inventory-service`, `payment-service`, `catalog-service`, `customer-service` and `cart-service` are ported; `shipping-service` and `order-service` are written but not verified yet. The other services are added as they are ported from the monolith.
 
@@ -93,6 +94,16 @@ an existing public `/api/v1` endpoint with the caller's own token. It is read-on
 
 Try it in Postman, in this order: `initialize`, `notifications/initialized`, `tools/list`, `tools/call`.
 Store `Mcp-Session-Id` from the `initialize` response only.
+
+## AI assistant
+
+The assistant lives in its own repository,
+[roam-and-frame-ai-assistant](https://github.com/liliiakhranovska/roam-and-frame-ai-assistant) (Python; setup in its
+README). It answers one customer question using the `mcp-server` tools.
+
+- Through the gateway: `POST http://localhost:8080/api/v1/assistant/ask` with a bearer token
+- The gateway route points to `ASSISTANT_URL` (default `http://127.0.0.1:8091`)
+- The assistant needs the same `JWT_PUBLIC_KEY` as the services
 
 ## Configuration
 

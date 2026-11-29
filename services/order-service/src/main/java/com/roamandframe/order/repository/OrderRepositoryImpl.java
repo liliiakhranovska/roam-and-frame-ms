@@ -70,6 +70,7 @@ class OrderRepositoryImpl implements OrderRepository {
         OrderSort sort = filter.sort() == null ? OrderSort.CREATED_AT : filter.sort();
         String property = switch (sort) {
             case CREATED_AT -> "createdAt";
+            case SHIPPED_AT -> "shippedAt";
             case TOTAL -> "total";
         };
         Sort.Direction direction = filter.descending() ? Sort.Direction.DESC : Sort.Direction.ASC;
