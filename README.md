@@ -66,7 +66,7 @@ Run only the services you need. Do not run this project and the monolith at the 
 | order-service | 8088 | orders |
 | checkout-service | 8089 | checkout |
 | mcp-server | 8090 | none |
-| AI assistant (separate repository) | 8091 | none |
+| AI assistant (separate repository) | 8091 | `assistant`, in its own Postgres (port 5433, started from that repository) |
 
 `api-gateway`, `notification-service`, `inventory-service`, `payment-service`, `catalog-service`, `customer-service` and `cart-service` are ported; `shipping-service` and `order-service` are written but not verified yet. The other services are added as they are ported from the monolith.
 
@@ -99,9 +99,12 @@ Store `Mcp-Session-Id` from the `initialize` response only.
 
 The assistant lives in its own repository,
 [roam-and-frame-ai-assistant](https://github.com/liliiakhranovska/roam-and-frame-ai-assistant) (Python; setup in its
-README). It answers one customer question using the `mcp-server` tools.
+README). It answers customer questions using the `mcp-server` tools and keeps them in conversations, so
+follow-up questions work.
 
-- Through the gateway: `POST http://localhost:8080/api/v1/assistant/ask` with a bearer token
+- Through the gateway, all with a bearer token: `POST http://localhost:8080/api/v1/assistant/ask` (optional
+  `conversationId`), `GET /api/v1/assistant/conversations`, `GET` and `DELETE /api/v1/assistant/conversations/{id}`
+- Conversations are stored in the assistant's own Postgres, which is not the one in `deploy/compose.yaml`
 - The gateway route points to `ASSISTANT_URL` (default `http://127.0.0.1:8091`)
 - The assistant needs the same `JWT_PUBLIC_KEY` as the services
 
