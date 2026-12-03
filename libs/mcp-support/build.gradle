@@ -1,0 +1,10 @@
+plugins {
+    id 'roamandframe.spring-library'
+    id 'roamandframe.spring-ai'
+}
+
+dependencies {
+    api 'org.springframework.ai:spring-ai-starter-mcp-server-webmvc'
+    api 'org.springframework.boot:spring-boot-starter-webmvc'
+    api 'org.springframework.boot:spring-boot-starter-security-oauth2-resource-server'
+}

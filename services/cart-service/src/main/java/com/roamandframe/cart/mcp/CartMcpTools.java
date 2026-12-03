@@ -5,8 +5,7 @@ import com.roamandframe.cart.service.CartService;
 import io.modelcontextprotocol.common.McpTransportContext;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.stereotype.Component;
-
-import java.util.UUID;
+import com.roamandframe.mcpsupport.McpCustomer;
 
 @Component
 class CartMcpTools {
@@ -20,15 +19,6 @@ class CartMcpTools {
     @McpTool(name = "get_cart",
             description = "Show the current customer's shopping cart: items, quantities, prices and total. Read only.")
     public CartResponse getCart(McpTransportContext context) {
-        return CartResponse.from(cartService.getCart(customerId(context)));
-    }
-
-    /** The customer is whoever the verified token says; it is never a tool argument. */
-    private static UUID customerId(McpTransportContext context) {
-        Object id = context.get("customerId");
-        if (id == null) {
-            throw new IllegalStateException("No authenticated customer on this request.");
-        }
-        return UUID.fromString(id.toString());
+        return CartResponse.from(cartService.getCart(McpCustomer.id(context)));
     }
 }

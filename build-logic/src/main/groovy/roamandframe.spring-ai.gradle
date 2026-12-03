@@ -1,0 +1,10 @@
+plugins {
+    id 'io.spring.dependency-management'
+}
+
+dependencyManagement {
+    imports {
+        // Spring AI 2.0.x supports Boot 4.0/4.1. One version for every module that uses MCP.
+        mavenBom 'org.springframework.ai:spring-ai-bom:2.0.2'
+    }
+}

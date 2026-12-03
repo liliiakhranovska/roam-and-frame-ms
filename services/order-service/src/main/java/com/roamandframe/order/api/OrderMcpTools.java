@@ -2,7 +2,7 @@ package com.roamandframe.order.api;
 
 import com.roamandframe.order.exception.OrderNotFoundException;
 import com.roamandframe.order.exception.ShippingUnavailableException;
-import com.roamandframe.order.mcp.ListResult;
+import com.roamandframe.mcpsupport.ListResult;
 import com.roamandframe.order.model.OrderFilter;
 import com.roamandframe.order.model.OrderStatus;
 import com.roamandframe.order.service.OrderService;
@@ -14,6 +14,7 @@ import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
+import com.roamandframe.mcpsupport.McpCustomer;
 
 import java.math.BigDecimal;
 import java.time.DateTimeException;
@@ -61,7 +62,7 @@ class OrderMcpTools {
             @McpToolParam(description = "Sort by: createdAt, shippedAt or total. Default createdAt", required = false) String sort,
             @McpToolParam(description = "asc or desc. Default desc", required = false) String direction) {
 
-        UUID customerId = customerId(context);
+        UUID customerId = McpCustomer.id(context);
         return guarded(() -> {
             ZoneId zone = zone(timezone);
             OrderFilter filter = OrderFilterFactory.create(customerId,
@@ -81,18 +82,9 @@ class OrderMcpTools {
             McpTransportContext context,
             @McpToolParam(description = "Order id (UUID), as returned by list_orders") String orderId) {
 
-        UUID customerId = customerId(context);
+        UUID customerId = McpCustomer.id(context);
         UUID id = orderId(orderId);
         return guarded(() -> OrderResponse.from(orderService.getOrder(customerId, id)));
-    }
-
-    /** The customer is whoever the verified token says; it is never a tool argument. */
-    private static UUID customerId(McpTransportContext context) {
-        Object id = context.get("customerId");
-        if (id == null) {
-            throw new IllegalStateException("No authenticated customer on this request.");
-        }
-        return UUID.fromString(id.toString());
     }
 
     /** Messages of these exceptions are written for the model; anything else is logged and hidden. */

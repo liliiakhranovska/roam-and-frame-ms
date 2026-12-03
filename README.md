@@ -20,7 +20,9 @@ Docs: `docs/decisions.md` (settled and open decisions), `docs/architecture/` (ta
 ## Layout
 
 ```
-build-logic/   shared Gradle plugin `roamandframe.spring-service` (used by every service)
+build-logic/   shared Gradle plugins: `roamandframe.spring-service` (every service),
+               `roamandframe.spring-library` (library modules), `roamandframe.spring-ai` (Spring AI version)
+libs/          library modules compiled into services, not services themselves (`mcp-support`)
 services/      <name>-service, one folder per service
 api-gateway/   routing, authentication, token signing
 mcp-server/    read-only MCP adapter for AI agents (tools over the public /api/v1 endpoints)
@@ -104,6 +106,18 @@ no `Mcp-Session-Id`; the gateway has no route for it):
 
 For a service endpoint, such as `http://localhost:8085/mcp`, `http://localhost:8086/mcp` or `http://localhost:8088/mcp`, call `initialize`, `tools/list` and `tools/call` the
 same way, but there is no session id to store. Requests without a valid token get 401.
+
+### Adding MCP tools to a service
+
+The shared code is in `libs/mcp-support`; a service needs only:
+
+1. `build.gradle`: `id 'roamandframe.spring-ai'` in `plugins`, and `implementation project(':libs:mcp-support')`
+2. `application.properties`: `spring.ai.mcp.server.name=<service>`, `spring.ai.mcp.server.protocol=STATELESS`,
+   `spring.ai.mcp.server.type=SYNC` (and `mcp.max-items` if a tool returns a list)
+3. `SecurityConfig`: `/mcp` and `/mcp/**` must be `authenticated()`
+4. A `@Component` with `@McpTool` methods next to the controller. Take an `McpTransportContext` parameter and get
+   the customer with `McpCustomer.id(context)`: never as a tool argument. Call the Service directly.
+5. In the assistant: one more entry in `mcp_servers()` and a URL setting
 
 ## AI assistant
 
