@@ -88,8 +88,6 @@ Tools are moving into the services themselves (see below); `mcp-server` serves t
 | `get_product` | catalog | one product with all attributes and stock |
 | `compare_products` | catalog | 2 to 5 products, full details |
 | `get_catalog_filters` | catalog | valid categories, brands, price range |
-| `list_orders` | order | the customer's orders, filtered by date, status, total, SKU |
-| `get_order` | order | one order with items and shipment |
 
 Try it in Postman, in this order: `initialize`, `notifications/initialized`, `tools/list`, `tools/call`.
 Store `Mcp-Session-Id` from the `initialize` response only.
@@ -101,8 +99,10 @@ no `Mcp-Session-Id`; the gateway has no route for it):
 |---|---|---|
 | `get_profile` | customer-service (8085) | the customer's profile and address |
 | `get_cart` | cart-service (8086) | the customer's cart |
+| `list_orders` | order-service (8088) | the customer's orders, filtered by date, status, total, SKU |
+| `get_order` | order-service (8088) | one order with items and shipment |
 
-For a service endpoint, such as `http://localhost:8085/mcp` or `http://localhost:8086/mcp`, call `initialize`, `tools/list` and `tools/call` the
+For a service endpoint, such as `http://localhost:8085/mcp`, `http://localhost:8086/mcp` or `http://localhost:8088/mcp`, call `initialize`, `tools/list` and `tools/call` the
 same way, but there is no session id to store. Requests without a valid token get 401.
 
 ## AI assistant

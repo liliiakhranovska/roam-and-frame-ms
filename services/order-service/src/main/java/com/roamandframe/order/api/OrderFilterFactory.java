@@ -69,4 +69,15 @@ final class OrderFilterFactory {
             throw bad(beforeName + " must be after " + fromName);
         }
     }
+
+    /** CANCELLED orders belong to failed checkouts and are never shown to customers. */
+    private static final Set<OrderStatus> CUSTOMER_VISIBLE = Set.of(OrderStatus.PLACED, OrderStatus.SHIPPED);
+
+    static Set<OrderStatus> customerStatuses(Set<OrderStatus> requested) {
+        Set<OrderStatus> statuses = requested == null || requested.isEmpty() ? CUSTOMER_VISIBLE : requested;
+        if (statuses.contains(OrderStatus.CANCELLED)) {
+            throw bad("status must be PLACED or SHIPPED");
+        }
+        return statuses;
+    }
 }

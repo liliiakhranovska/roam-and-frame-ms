@@ -21,9 +21,6 @@ import java.util.UUID;
 @RequestMapping("/api/v1/orders")
 class OrderController {
 
-    /** CANCELLED orders belong to failed checkouts and are never shown to customers. */
-    private static final Set<OrderStatus> VISIBLE = Set.of(OrderStatus.PLACED, OrderStatus.SHIPPED);
-
     private final OrderService orderService;
 
     OrderController(OrderService orderService) {
@@ -43,10 +40,7 @@ class OrderController {
             @RequestParam(required = false) String sku,
             @RequestParam(defaultValue = "createdAt") String sort,
             @RequestParam(defaultValue = "desc") String direction) {
-        Set<OrderStatus> statuses = status == null || status.isEmpty() ? VISIBLE : status;
-        if (statuses.contains(OrderStatus.CANCELLED)) {
-            throw OrderFilterFactory.bad("status must be PLACED or SHIPPED");
-        }
+        Set<OrderStatus> statuses = OrderFilterFactory.customerStatuses(status);
         OrderFilter filter = OrderFilterFactory.create(customerId, statuses,
                 OrderFilterFactory.instant(createdFrom), OrderFilterFactory.instant(createdBefore),
                 OrderFilterFactory.instant(shippedFrom), OrderFilterFactory.instant(shippedBefore),

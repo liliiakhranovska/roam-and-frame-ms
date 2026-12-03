@@ -1,7 +1,7 @@
 package com.roamandframe.mcp.client;
 
 public enum Backend {
-    CATALOG("catalog"), ORDERS("orders");
+    CATALOG("catalog");
 
     private final String label;
 
