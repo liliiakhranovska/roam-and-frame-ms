@@ -76,6 +76,7 @@ Run only the services you need. Do not run this project and the monolith at the 
 
 `mcp-server` lets an AI agent read the platform. It is an adapter, not a business layer: each tool calls
 an existing public `/api/v1` endpoint with the caller's own token. It is read-only (no cart changes, no checkout).
+Tools are moving into the services themselves (see below); `mcp-server` serves the rest until they have moved.
 
 - Endpoint: `POST http://localhost:8090/mcp` (MCP over Streamable HTTP, JSON-RPC 2.0)
 - Needs `JWT_PUBLIC_KEY`, like the other services, and a bearer token from `POST /api/v1/auth/token`
@@ -90,10 +91,19 @@ an existing public `/api/v1` endpoint with the caller's own token. It is read-on
 | `list_orders` | order | the customer's orders, filtered by date, status, total, SKU |
 | `get_order` | order | one order with items and shipment |
 | `get_cart` | cart | the customer's cart |
-| `get_profile` | customer | the customer's profile and address |
 
 Try it in Postman, in this order: `initialize`, `notifications/initialized`, `tools/list`, `tools/call`.
 Store `Mcp-Session-Id` from the `initialize` response only.
+
+Served by the services themselves (stateless MCP, `POST /mcp` on the service's own port, same bearer token,
+no `Mcp-Session-Id`; the gateway has no route for it):
+
+| Tool | Service | Purpose |
+|---|---|---|
+| `get_profile` | customer-service (8085) | the customer's profile and address |
+
+For a service endpoint, such as `http://localhost:8085/mcp`, call `initialize`, `tools/list` and `tools/call` the
+same way, but there is no session id to store. Requests without a valid token get 401.
 
 ## AI assistant
 

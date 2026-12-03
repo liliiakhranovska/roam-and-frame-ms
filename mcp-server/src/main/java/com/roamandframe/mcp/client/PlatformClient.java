@@ -36,11 +36,10 @@ public class PlatformClient {
                    @Value("${platform.catalog-url}") String catalogUrl,
                    @Value("${platform.orders-url}") String ordersUrl,
                    @Value("${platform.cart-url}") String cartUrl,
-                   @Value("${platform.customer-url}") String customerUrl,
                    @Value("${platform.timeout}") Duration timeout) {
         Map<Backend, String> urls = Map.of(
                 Backend.CATALOG, catalogUrl, Backend.ORDERS, ordersUrl,
-                Backend.CART, cartUrl, Backend.CUSTOMER, customerUrl);
+                Backend.CART, cartUrl);
         urls.forEach((backend, url) -> {
             clients.put(backend, create(builder.clone(), url, timeout));
             breakers.put(backend, registry.circuitBreaker(backend.label()));
