@@ -1,4 +1,4 @@
-package com.roamandframe.mcp.security;
+package com.roamandframe.catalog.security;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -18,8 +18,8 @@ class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/error", "/actuator/health").permitAll()
-                        .requestMatchers("/mcp", "/mcp/**").authenticated()
+                        .requestMatchers("/internal/**", "/error", "/actuator/health").permitAll()
+                        .requestMatchers("/api/v1/products/**", "/mcp", "/mcp/**").authenticated()
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()));
         return http.build();

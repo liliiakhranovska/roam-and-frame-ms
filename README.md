@@ -25,7 +25,6 @@ build-logic/   shared Gradle plugins: `roamandframe.spring-service` (every servi
 libs/          library modules compiled into services, not services themselves (`mcp-support`)
 services/      <name>-service, one folder per service
 api-gateway/   routing, authentication, token signing
-mcp-server/    read-only MCP adapter for AI agents (tools over the public /api/v1 endpoints)
 deploy/        local infrastructure (compose.yaml, Postgres init script)
 docs/          decisions, architecture
 ```
@@ -67,45 +66,35 @@ Run only the services you need. Do not run this project and the monolith at the 
 | shipping-service | 8087 | shipping |
 | order-service | 8088 | orders |
 | checkout-service | 8089 | checkout |
-| mcp-server | 8090 | none |
 | AI assistant (separate repository) | 8091 | `assistant`, in its own Postgres (port 5433, started from that repository) |
 
 `api-gateway`, `notification-service`, `inventory-service`, `payment-service`, `catalog-service`, `customer-service` and `cart-service` are ported; `shipping-service` and `order-service` are written but not verified yet. The other services are added as they are ported from the monolith.
 
-`mcp-server` is checked by hand in Postman only; the new catalog and order filters have no automated tests yet.
+The MCP tools and the catalog and order filters are checked by hand in Postman only; they have no automated tests yet.
 
-## MCP server
+## MCP tools for AI agents
 
-`mcp-server` lets an AI agent read the platform. It is an adapter, not a business layer: each tool calls
-an existing public `/api/v1` endpoint with the caller's own token. It is read-only (no cart changes, no checkout).
-Tools are moving into the services themselves (see below); `mcp-server` serves the rest until they have moved.
+The services that own the data an AI agent may read serve their own MCP endpoint: `POST /mcp` on the service's
+port (stateless MCP over HTTP, JSON-RPC 2.0). There is no separate MCP server. The tools are read-only (no cart
+changes, no checkout) and call the service's own Service layer directly.
 
-- Endpoint: `POST http://localhost:8090/mcp` (MCP over Streamable HTTP, JSON-RPC 2.0)
-- Needs `JWT_PUBLIC_KEY`, like the other services, and a bearer token from `POST /api/v1/auth/token`
-- Every request must carry `Authorization: Bearer <token>`; after `initialize`, also the `Mcp-Session-Id` response header
-
-| Tool | Backend | Purpose |
-|---|---|---|
-| `search_products` | catalog | filtered product search |
-| `get_product` | catalog | one product with all attributes and stock |
-| `compare_products` | catalog | 2 to 5 products, full details |
-| `get_catalog_filters` | catalog | valid categories, brands, price range |
-
-Try it in Postman, in this order: `initialize`, `notifications/initialized`, `tools/list`, `tools/call`.
-Store `Mcp-Session-Id` from the `initialize` response only.
-
-Served by the services themselves (stateless MCP, `POST /mcp` on the service's own port, same bearer token,
-no `Mcp-Session-Id`; the gateway has no route for it):
+- Every request must carry `Authorization: Bearer <token>` (from `POST /api/v1/auth/token`); without a valid token
+  the answer is 401. The gateway has no route for `/mcp`.
+- The services need `JWT_PUBLIC_KEY`, as for their REST endpoints
+- There is no `Mcp-Session-Id`: call `initialize`, `tools/list` and `tools/call`, with the token on each request
 
 | Tool | Service | Purpose |
 |---|---|---|
+| `search_products` | catalog-service (8084) | filtered product search |
+| `get_product` | catalog-service (8084) | one product with all attributes and stock |
+| `compare_products` | catalog-service (8084) | 2 to 5 products, full details |
+| `get_catalog_filters` | catalog-service (8084) | valid categories, brands, price range |
 | `get_profile` | customer-service (8085) | the customer's profile and address |
 | `get_cart` | cart-service (8086) | the customer's cart |
 | `list_orders` | order-service (8088) | the customer's orders, filtered by date, status, total, SKU |
 | `get_order` | order-service (8088) | one order with items and shipment |
 
-For a service endpoint, such as `http://localhost:8085/mcp`, `http://localhost:8086/mcp` or `http://localhost:8088/mcp`, call `initialize`, `tools/list` and `tools/call` the
-same way, but there is no session id to store. Requests without a valid token get 401.
+Try it in Postman, for example against `http://localhost:8085/mcp`: `initialize`, `tools/list`, `tools/call`.
 
 ### Adding MCP tools to a service
 
@@ -115,15 +104,17 @@ The shared code is in `libs/mcp-support`; a service needs only:
 2. `application.properties`: `spring.ai.mcp.server.name=<service>`, `spring.ai.mcp.server.protocol=STATELESS`,
    `spring.ai.mcp.server.type=SYNC` (and `mcp.max-items` if a tool returns a list)
 3. `SecurityConfig`: `/mcp` and `/mcp/**` must be `authenticated()`
-4. A `@Component` with `@McpTool` methods next to the controller. Take an `McpTransportContext` parameter and get
-   the customer with `McpCustomer.id(context)`: never as a tool argument. Call the Service directly.
+4. A `@Component` with `@McpTool` methods next to the controller. A tool that works on the customer's own data
+   takes an `McpTransportContext` parameter and gets the customer with `McpCustomer.id(context)`: never as a tool
+   argument (the catalog tools are not per customer). Call the Service directly. If the REST controller validates
+   the same input, move the rules into one factory class that both use.
 5. In the assistant: one more entry in `mcp_servers()` and a URL setting
 
 ## AI assistant
 
 The assistant lives in its own repository,
 [roam-and-frame-ai-assistant](https://github.com/liliiakhranovska/roam-and-frame-ai-assistant) (Python; setup in its
-README). It answers customer questions using the `mcp-server` tools and keeps them in conversations, so
+README). It answers customer questions using the services' MCP tools and keeps them in conversations, so
 follow-up questions work.
 
 - Through the gateway, all with a bearer token: `POST http://localhost:8080/api/v1/assistant/ask` (optional
@@ -150,7 +141,7 @@ openssl rsa -in .local/keys/private.pem -pubout -outform DER | base64 | tr -d '\
 ```
 In the gateway's IntelliJ run configuration set the environment variables
 `JWT_PRIVATE_KEY=<contents of private.b64>;JWT_PUBLIC_KEY=<contents of public.b64>` (each on one line). Services
-that verify tokens (so far `customer-service`, `cart-service` and `order-service`) get only `JWT_PUBLIC_KEY`. Neither the gateway nor such a service
+that verify tokens (so far `catalog-service`, `customer-service`, `cart-service` and `order-service`) get only `JWT_PUBLIC_KEY`. Neither the gateway nor such a service
 starts without its variables.
 
 ### Gateway
