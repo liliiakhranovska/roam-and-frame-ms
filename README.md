@@ -21,10 +21,9 @@ Docs: `docs/decisions.md` (settled and open decisions), `docs/architecture/` (ta
 
 ```
 build-logic/   shared Gradle plugins: `roamandframe.spring-service` (every service),
-               `roamandframe.spring-library` (library modules), `roamandframe.spring-ai` (Spring AI version)
-libs/          library modules compiled into services, not services themselves (`mcp-support`)
+               `roamandframe.spring-ai` (Spring AI version)
 services/      <name>-service, one folder per service
-api-gateway/   routing, authentication, token signing
+api-gateway/   routing, authentication, token signing, MCP tools
 deploy/        local infrastructure (compose.yaml, Postgres init script)
 docs/          decisions, architecture
 ```
@@ -74,47 +73,45 @@ The MCP tools and the catalog and order filters are checked by hand in Postman o
 
 ## MCP tools for AI agents
 
-The services that own the data an AI agent may read serve their own MCP endpoint: `POST /mcp` on the service's
-port (stateless MCP over HTTP, JSON-RPC 2.0). There is no separate MCP server. The tools are read-only (no cart
-changes, no checkout) and call the service's own Service layer directly.
+The API gateway serves all MCP tools at `POST http://localhost:8080/mcp` (stateless MCP over HTTP, JSON-RPC 2.0).
+The tools are read-only (no cart changes, no checkout) and call the services' public `/api/v1` endpoints with the
+caller's token.
 
 - Every request must carry `Authorization: Bearer <token>` (from `POST /api/v1/auth/token`); without a valid token
-  the answer is 401. The gateway has no route for `/mcp`.
-- The services need `JWT_PUBLIC_KEY`, as for their REST endpoints
+  the answer is 401
 - There is no `Mcp-Session-Id`: call `initialize`, `tools/list` and `tools/call`, with the token on each request
+- The gateway and the services behind a tool must be running (`catalog` also needs `inventory`, `order` needs
+  `shipping`)
+- Settings: `MCP_MAX_ITEMS` (default 20), `MCP_TIMEOUT` (default 5s)
 
-| Tool | Service | Purpose |
+| Tool | Data from | Purpose |
 |---|---|---|
-| `search_products` | catalog-service (8084) | filtered product search |
-| `get_product` | catalog-service (8084) | one product with all attributes and stock |
-| `compare_products` | catalog-service (8084) | 2 to 5 products, full details |
-| `get_catalog_filters` | catalog-service (8084) | valid categories, brands, price range |
-| `get_profile` | customer-service (8085) | the customer's profile and address |
-| `get_cart` | cart-service (8086) | the customer's cart |
-| `list_orders` | order-service (8088) | the customer's orders, filtered by date, status, total, SKU |
-| `get_order` | order-service (8088) | one order with items and shipment |
+| `search_products` | catalog-service | filtered product search |
+| `get_product` | catalog-service | one product with all attributes and stock |
+| `compare_products` | catalog-service | 2 to 5 products, full details |
+| `get_catalog_filters` | catalog-service | valid categories, brands, price range |
+| `get_profile` | customer-service | the customer's profile and address |
+| `get_cart` | cart-service | the customer's cart |
+| `list_orders` | order-service | the customer's orders, filtered by date, status, total, SKU |
+| `get_order` | order-service | one order with items and shipment |
+| `list_all_orders` | order-service | `ADMIN` only: the orders of all customers or of one |
 
-Try it in Postman, for example against `http://localhost:8085/mcp`: `initialize`, `tools/list`, `tools/call`.
+Try it in Postman: `initialize`, `tools/list`, `tools/call`.
 
-### Adding MCP tools to a service
+### Adding an MCP tool
 
-The shared code is in `libs/mcp-support`; a service needs only:
-
-1. `build.gradle`: `id 'roamandframe.spring-ai'` in `plugins`, and `implementation project(':libs:mcp-support')`
-2. `application.properties`: `spring.ai.mcp.server.name=<service>`, `spring.ai.mcp.server.protocol=STATELESS`,
-   `spring.ai.mcp.server.type=SYNC` (and `mcp.max-items` if a tool returns a list)
-3. `SecurityConfig`: `/mcp` and `/mcp/**` must be `authenticated()`
-4. A `@Component` with `@McpTool` methods next to the controller. A tool that works on the customer's own data
-   takes an `McpTransportContext` parameter and gets the customer with `McpCustomer.id(context)`: never as a tool
-   argument (the catalog tools are not per customer). Call the Service directly. If the REST controller validates
-   the same input, move the rules into one factory class that both use.
-5. In the assistant: one more entry in `mcp_servers()` and a URL setting
+1. Make sure a public `/api/v1` endpoint of the service returns the data
+2. In `api-gateway`, package `com.roamandframe.gateway.mcp`, add an `@McpTool` method that takes an
+   `McpTransportContext` parameter and calls the endpoint with `ServiceClient`, passing `McpCaller.token(context)`
+3. Never take the current customer's id as a tool argument: the service reads it from the token
+4. For an admin-only tool, call `McpCaller.requireAdmin(context)` first, and add the tool to `ADMIN_TOOLS` in the
+   assistant
 
 ## AI assistant
 
 The assistant lives in its own repository,
 [roam-and-frame-ai-assistant](https://github.com/liliiakhranovska/roam-and-frame-ai-assistant) (Python; setup in its
-README). It answers customer questions using the services' MCP tools and keeps them in conversations, so
+README). It answers customer questions using the platform's MCP tools and keeps them in conversations, so
 follow-up questions work.
 
 - Through the gateway, all with a bearer token: `POST http://localhost:8080/api/v1/assistant/ask` (optional

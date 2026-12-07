@@ -11,7 +11,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/** Validates search parameters and builds a {@link ProductFilter}; shared by the REST endpoint and the MCP tool. */
+/** Validates search parameters and builds a {@link ProductFilter}. */
 final class ProductFilterFactory {
 
     static final List<String> FILTERABLE_ATTRIBUTES =

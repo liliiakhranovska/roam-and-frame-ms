@@ -19,7 +19,7 @@ class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/internal/**", "/error", "/actuator/health").permitAll()
-                        .requestMatchers("/api/v1/customer/**", "/mcp", "/mcp/**").authenticated()
+                        .requestMatchers("/api/v1/customer/**").authenticated()
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()));
         return http.build();

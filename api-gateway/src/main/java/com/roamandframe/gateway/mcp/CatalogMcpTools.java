@@ -1,37 +1,32 @@
-package com.roamandframe.catalog.api;
+package com.roamandframe.gateway.mcp;
 
-import com.roamandframe.catalog.client.InventoryUnavailableException;
-import com.roamandframe.catalog.exception.ProductNotFoundException;
-import com.roamandframe.catalog.model.Product;
-import com.roamandframe.catalog.model.ProductFilter;
-import com.roamandframe.catalog.model.WithStock;
-import com.roamandframe.catalog.service.CatalogService;
-import com.roamandframe.mcpsupport.ListResult;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import io.modelcontextprotocol.common.McpTransportContext;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
-import java.util.LinkedHashSet;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Supplier;
 
 @Component
 class CatalogMcpTools {
 
-    private static final Logger log = LoggerFactory.getLogger(CatalogMcpTools.class);
+    private static final String PRODUCTS = "/api/v1/products";
 
-    private final CatalogService catalogService;
+    private final ServiceClient client;
+    private final String catalogUrl;
     private final int maxItems;
 
-    CatalogMcpTools(CatalogService catalogService, @Value("${mcp.max-items}") int maxItems) {
-        this.catalogService = catalogService;
+    CatalogMcpTools(ServiceClient client, @Value("${catalog.url}") String catalogUrl,
+                    @Value("${mcp.max-items}") int maxItems) {
+        this.client = client;
+        this.catalogUrl = catalogUrl;
         this.maxItems = maxItems;
     }
 
@@ -39,7 +34,8 @@ class CatalogMcpTools {
             description = "Search the Roam & Frame product catalogue. All filters are optional and can be combined. "
                     + "Returns a short list with sku, name, brand, price, category and stock quantity. "
                     + "Use get_catalog_filters first if you need valid category codes or brands.")
-    public ListResult<ProductSummaryResponse> searchProducts(
+    public ListResult searchProducts(
+            McpTransportContext context,
             @McpToolParam(description = "Words to look for in the product name or description", required = false) String text,
             @McpToolParam(description = "Category codes, e.g. lenses, cameras (see get_catalog_filters)", required = false) List<String> categories,
             @McpToolParam(description = "Brand names, e.g. Aperture. Not case sensitive", required = false) List<String> brands,
@@ -53,32 +49,40 @@ class CatalogMcpTools {
             @McpToolParam(description = "Sort by: name, price or createdAt. Default name", required = false) String sort,
             @McpToolParam(description = "asc or desc. Default asc", required = false) String direction) {
 
-        return guarded(() -> {
-            ProductFilter filter = ProductFilterFactory.create(toSet(categories), toSet(brands), null, text,
-                    minPrice, maxPrice, waterproof, weatherSealed, gender, maxWeightG, inStock,
-                    orDefault(sort, "name"), orDefault(direction, "asc"));
-            List<ProductSummaryResponse> products = catalogService.searchProducts(filter).stream()
-                    .map(ProductSummaryResponse::from).toList();
-            return ListResult.of(products, maxItems);
-        });
+        Map<String, Object> query = new HashMap<>();
+        query.put("q", text);
+        query.put("category", categories);
+        query.put("brand", brands);
+        query.put("minPrice", minPrice);
+        query.put("maxPrice", maxPrice);
+        query.put("waterproof", waterproof);
+        query.put("weatherSealed", weatherSealed);
+        query.put("gender", gender);
+        query.put("maxWeightG", maxWeightG);
+        query.put("inStock", inStock);
+        query.put("sort", sort);
+        query.put("direction", direction);
+        return ListResult.of(client.get(McpCaller.token(context), catalogUrl, PRODUCTS, query), maxItems);
     }
 
     @McpTool(name = "get_product",
             description = "Get full details of one product by SKU: description, price, all attributes "
                     + "(waterproof, weight, gender, ...) and stock quantity.")
-    public ProductResponse getProduct(
+    public JsonNode getProduct(
+            McpTransportContext context,
             @McpToolParam(description = "Product SKU, e.g. as returned by search_products") String sku) {
 
         if (sku == null || sku.isBlank()) {
             throw new IllegalArgumentException("sku is required.");
         }
-        return guarded(() -> ProductResponse.from(catalogService.getProduct(sku.trim())));
+        return product(McpCaller.token(context), sku.trim());
     }
 
     @McpTool(name = "compare_products",
             description = "Compare 2 to 5 products side by side. Returns full details of each, "
                     + "so differences in price, attributes and stock can be described.")
-    public List<ProductResponse> compareProducts(
+    public List<JsonNode> compareProducts(
+            McpTransportContext context,
             @McpToolParam(description = "2 to 5 product SKUs") List<String> skus) {
 
         List<String> distinct = skus == null ? List.of()
@@ -86,43 +90,26 @@ class CatalogMcpTools {
         if (distinct.size() < 2 || distinct.size() > 5) {
             throw new IllegalArgumentException("Provide between 2 and 5 different SKUs to compare.");
         }
-        return guarded(() -> {
-            Map<String, WithStock<Product>> found = catalogService.getProducts(distinct);
-            List<String> missing = distinct.stream().filter(s -> !found.containsKey(s)).toList();
-            if (!missing.isEmpty()) {
-                throw new IllegalArgumentException("Product not found: " + String.join(", ", missing));
-            }
-            return distinct.stream().map(s -> ProductResponse.from(found.get(s))).toList();
-        });
+        String token = McpCaller.token(context);
+
+        Set<String> found = new HashSet<>();
+        client.get(token, catalogUrl, PRODUCTS, Map.of("sku", distinct))
+                .forEach(p -> found.add(p.path("sku").asString("")));
+        List<String> missing = distinct.stream().filter(s -> !found.contains(s)).toList();
+        if (!missing.isEmpty()) {
+            throw new IllegalArgumentException("Product not found: " + String.join(", ", missing));
+        }
+        return distinct.stream().map(s -> product(token, s)).toList();
     }
 
     @McpTool(name = "get_catalog_filters",
             description = "List valid filter values for search_products: category codes, brands, price range, "
                     + "and the product attributes that can be filtered. Call this before filtering by category or brand.")
-    public FacetsResponse getCatalogFilters() {
-        return guarded(() -> FacetsResponse.of(catalogService.getCategories(), catalogService.getBrands(),
-                catalogService.getPriceRange(), ProductFilterFactory.FILTERABLE_ATTRIBUTES));
+    public JsonNode getCatalogFilters(McpTransportContext context) {
+        return client.get(McpCaller.token(context), catalogUrl, PRODUCTS + "/filters", Map.of());
     }
 
-    /** Messages of these exceptions are written for the model; anything else is logged and hidden. */
-    private static <T> T guarded(Supplier<T> call) {
-        try {
-            return call.get();
-        } catch (ProductNotFoundException | InventoryUnavailableException | IllegalArgumentException e) {
-            throw e;
-        } catch (ResponseStatusException e) {          // a filter rejected by ProductFilterFactory
-            throw new IllegalArgumentException(e.getReason());
-        } catch (RuntimeException e) {
-            log.error("MCP tool failed", e);
-            throw new IllegalStateException("The catalog service could not answer this request.");
-        }
-    }
-
-    private static String orDefault(String value, String fallback) {
-        return value == null || value.isBlank() ? fallback : value;
-    }
-
-    private static Set<String> toSet(List<String> values) {
-        return values == null ? null : new LinkedHashSet<>(values);
+    private JsonNode product(String token, String sku) {
+        return client.get(token, catalogUrl, PRODUCTS + "/{sku}", Map.of(), sku);
     }
 }
