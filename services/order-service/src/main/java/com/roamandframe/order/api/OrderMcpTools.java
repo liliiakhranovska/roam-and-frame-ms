@@ -66,7 +66,7 @@ class OrderMcpTools {
         return guarded(() -> {
             ZoneId zone = zone(timezone);
             OrderFilter filter = OrderFilterFactory.create(customerId,
-                    OrderFilterFactory.customerStatuses(statuses(status)),
+                    OrderFilterFactory.customerStatuses(statuses(status, "PLACED or SHIPPED")),
                     start(createdFrom, zone), endExclusive(createdTo, zone),
                     start(shippedFrom, zone), endExclusive(shippedTo, zone),
                     minTotal, maxTotal, sku,
@@ -85,6 +85,42 @@ class OrderMcpTools {
         UUID customerId = McpCustomer.id(context);
         UUID id = orderId(orderId);
         return guarded(() -> OrderResponse.from(orderService.getOrder(customerId, id)));
+    }
+
+    @McpTool(name = "list_all_orders",
+            description = "ADMINISTRATORS ONLY. List the orders of ALL customers, or of one customer when customerId "
+                    + "is given. Each order carries its customerId. Cancelled orders are included unless status is set. "
+                    + "All filters are optional. Dates are calendar dates (YYYY-MM-DD) in the given timezone, both ends "
+                    + "inclusive. For 'last month' or 'this year' work out the dates yourself from today's date.")
+    public ListResult<AdminOrderResponse> listAllOrders(
+            McpTransportContext context,
+            @McpToolParam(description = "Only the orders of this customer (UUID)", required = false) String customerId,
+            @McpToolParam(description = "PLACED, SHIPPED or CANCELLED", required = false) List<String> status,
+            @McpToolParam(description = "Placed on or after this date, YYYY-MM-DD", required = false) String createdFrom,
+            @McpToolParam(description = "Placed on or before this date, YYYY-MM-DD", required = false) String createdTo,
+            @McpToolParam(description = "Shipped on or after this date, YYYY-MM-DD", required = false) String shippedFrom,
+            @McpToolParam(description = "Shipped on or before this date, YYYY-MM-DD", required = false) String shippedTo,
+            @McpToolParam(description = "IANA timezone for the dates, e.g. Europe/Kyiv. Default UTC", required = false) String timezone,
+            @McpToolParam(description = "Minimum order total", required = false) BigDecimal minTotal,
+            @McpToolParam(description = "Maximum order total", required = false) BigDecimal maxTotal,
+            @McpToolParam(description = "Only orders containing this product SKU", required = false) String sku,
+            @McpToolParam(description = "Sort by: createdAt, shippedAt or total. Default createdAt", required = false) String sort,
+            @McpToolParam(description = "asc or desc. Default desc", required = false) String direction) {
+
+        UUID adminId = McpCustomer.requireAdmin(context);       // the check comes first
+        return guarded(() -> {
+            ZoneId zone = zone(timezone);
+            OrderFilter filter = OrderFilterFactory.create(optionalUuid(customerId, "customerId"),
+                    statuses(status, "PLACED, SHIPPED or CANCELLED"),
+                    start(createdFrom, zone), endExclusive(createdTo, zone),
+                    start(shippedFrom, zone), endExclusive(shippedTo, zone),
+                    minTotal, maxTotal, sku,
+                    orDefault(sort, "createdAt"), orDefault(direction, "desc"));
+            log.info("Admin {} lists orders: {}", adminId, filter);       // audit
+            List<AdminOrderResponse> orders = orderService.searchOrders(filter).stream()
+                    .map(AdminOrderResponse::from).toList();
+            return ListResult.of(orders, maxItems);
+        });
     }
 
     /** Messages of these exceptions are written for the model; anything else is logged and hidden. */
@@ -113,7 +149,7 @@ class OrderMcpTools {
         return value == null || value.isBlank() ? fallback : value;
     }
 
-    private static Set<OrderStatus> statuses(List<String> values) {
+    private static Set<OrderStatus> statuses(List<String> values, String allowed) {
         if (values == null || values.isEmpty()) {
             return null;
         }
@@ -121,7 +157,7 @@ class OrderMcpTools {
             return values.stream().map(v -> OrderStatus.valueOf(v.trim().toUpperCase(Locale.ROOT)))
                     .collect(Collectors.toSet());
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("status must be PLACED or SHIPPED");
+            throw new IllegalArgumentException("status must be " + allowed);
         }
     }
 
@@ -156,6 +192,17 @@ class OrderMcpTools {
             return LocalDate.parse(date);
         } catch (DateTimeParseException e) {
             throw new IllegalArgumentException("Invalid date '" + date + "'. Use YYYY-MM-DD.");
+        }
+    }
+
+    private static UUID optionalUuid(String value, String name) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return UUID.fromString(value.trim());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(name + " must be a UUID.");
         }
     }
 }

@@ -16,6 +16,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -41,7 +42,10 @@ class McpSupportAutoConfiguration {
                 .contextExtractor(request -> {
                     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
                     if (authentication instanceof JwtAuthenticationToken jwt && jwt.getToken().getSubject() != null) {
-                        return McpTransportContext.create(Map.of(McpCustomer.KEY, jwt.getToken().getSubject()));
+                        List<String> roles = jwt.getToken().getClaimAsStringList("roles");
+                        return McpTransportContext.create(Map.<String, Object>of(
+                                McpCustomer.KEY, jwt.getToken().getSubject(),
+                                McpCustomer.ROLES_KEY, roles == null ? List.of() : List.copyOf(roles)));
                     }
                     log.warn("MCP request without a customer in the JWT");
                     return McpTransportContext.EMPTY;
